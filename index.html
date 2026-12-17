@@ -330,6 +330,8 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
 .dlg-in .note{font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.55}
 .dlg-in .row{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
 .dlg-in .row .btn{flex:1}
+#licDlg input[type=text]{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 11px;margin-top:10px;font-size:14px;background:#fff;color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em;text-transform:uppercase}
+#licDlg input[type=text]:focus{outline:2px solid rgba(226,150,74,.45);border-color:var(--amber)}
 /* toast */
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);z-index:100;background:var(--ink);color:#fff;border-radius:10px;padding:10px 15px;font-size:13.5px;font-weight:560;box-shadow:0 18px 40px -14px rgba(16,17,20,.55);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;max-width:min(560px,calc(100vw - 32px));text-align:center;line-height:1.45}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -494,7 +496,7 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
       <div class="builder-bar">
         <span class="save-dot"><i></i><span id="saveState">Saved in this browser</span></span>
         <span class="spacer"></span>
-        <button class="plan-chip" id="planChip" type="button" title="Preview Free or Pro without paying">Plan preview: <b>Free</b> · switch to Pro</button>
+        <button class="plan-chip" id="planChip" type="button" title="Enter the key from your receipt">Licence: <b>Free</b> · enter a key</button>
         <button class="btn ghost sm" id="btnExport" type="button">Export JSON</button>
         <button class="btn ghost sm" id="btnImport" type="button">Import JSON</button>
         <input type="file" id="fileImport" accept="application/json,.json" hidden>
@@ -745,6 +747,21 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   </div>
 </dialog>
 
+<dialog id="licDlg" aria-labelledby="licTitle">
+  <div class="dlg-in">
+    <h3 id="licTitle">Enter a licence key</h3>
+    <p class="price-line">Paste the key from your receipt.</p>
+    <input id="licBox" type="text" placeholder="SN-PRO-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="Licence key">
+    <p class="hint" id="licMsg"></p>
+    <p class="note">Pro keys cover 90 days from the day they are entered and are renewed with each payment. Five wrong keys in a minute pause further tries in this browser.</p>
+    <div class="row">
+      <button class="btn primary" type="button" id="licOn">Turn it on</button>
+      <button class="btn ghost" type="button" id="licOff" hidden>Turn Pro off in this browser</button>
+      <button class="btn ghost" type="button" id="licClose">Close</button>
+    </div>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -781,6 +798,53 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   var WIDGET_POS = ['bottom-right', 'bottom-left'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var CLOUD = /[?&]cloud=1/.test(location.search);
+
+  /* ---------------------------------------------------------
+     Licence key — SN-PRO-<BODY>-<SIG>
+     The same rule is written in worker/src/index.ts (which issues keys) and in
+     qa/mint_test_key.py (the readable reference). All three have to agree: change
+     the salt here and every key minted there is refused, and the other way round.
+     --------------------------------------------------------- */
+  /* Where a key is checked.
+     ''      -> static mode: the checksum below decides, in this browser.
+     a URL   -> server mode: POST {key} and wait for {valid:true,plan,expiresAt}.
+     Point it at the licence endpoint of the optional Worker in ../worker:
+       var LICENSE_VERIFY_URL='https://shipnote.<subdomain>.workers.dev/api/license';
+     With it set, a key the seller does not know is refused whatever it looks like. */
+  var LICENSE_VERIFY_URL = '';
+  var LIC_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   /* Crockford base32: no I, L, O, U */
+  var LIC_SALT = 'COREBRIDGE/SHIPNOTE/v1';
+  var LIC_TIERS = { PRO: 'pro' };
+  var KEYRE = /^SN-(PRO)-([0-9A-Z]{4})-([0-9A-Z]{4})$/;
+  var LIC_DAYS = 90;
+  var CRCT = (function () { var t = new Array(256), c, n, k; for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) { c = (c & 1) ? ((0xEDB88320 ^ (c >>> 1)) >>> 0) : (c >>> 1); } t[n] = c >>> 0; } return t; })();
+  function crc32(str) { var s = unescape(encodeURIComponent(str)), c = 0xFFFFFFFF; for (var i = 0; i < s.length; i++) { c = (CRCT[(c ^ s.charCodeAt(i)) & 0xFF] ^ (c >>> 8)) >>> 0; } return (c ^ 0xFFFFFFFF) >>> 0; }
+  function fnv1a(str) { var s = unescape(encodeURIComponent(str)), h = 0x811C9DC5; for (var i = 0; i < s.length; i++) { h = (h ^ s.charCodeAt(i)) >>> 0; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+  function keySig(tier, body) { var m = LIC_SALT + '|' + tier + '|' + body; var h = (crc32(m) ^ fnv1a(m)) >>> 0; return [15, 10, 5, 0].map(function (sh) { return LIC_ALPHABET[(h >>> sh) & 31]; }).join(''); }
+  function keyShape(key) { return KEYRE.exec(String(key || '').toUpperCase()); }
+  function keyChecksumOk(key) { var m = keyShape(key); return !!m && keySig(m[1], m[2]) === m[3]; }
+
+  /* Five wrong keys from this browser buy a one-minute pause. A static page is not a
+     vault; this stops a script trying a thousand strings a second. */
+  var LIC_FAIL = 'sn_lic_fail';
+  function licFails() { try { return JSON.parse(localStorage.getItem(LIC_FAIL) || '{}') || {}; } catch (e) { return {}; } }
+  function licBlocked() { var f = licFails(); return (f.n || 0) >= 5 && (Date.now() - (f.t || 0)) < 60000; }
+  function licFail() { var f = licFails(); f.n = (f.n || 0) + 1; f.t = Date.now(); try { localStorage.setItem(LIC_FAIL, JSON.stringify(f)); } catch (e) {} }
+  function licClear() { try { localStorage.removeItem(LIC_FAIL); } catch (e) {} }
+
+  /* The licence decides the plan. state.plan follows state.license and is never
+     read as the authority on its own, so a state file that says "pro" with no
+     licence behind it is still the Free plan. */
+  function licenceLive(lic) {
+    if (!lic || !lic.key) return false;
+    if (lic.verified !== 'server' && !keyChecksumOk(lic.key)) return false;
+    if (lic.expiresAt && new Date(lic.expiresAt) <= new Date()) return false;
+    return true;
+  }
+  /* Hosted mode (?cloud=1) gets its plan from the Worker that owns the account, so
+     that answer counts too; the static build never sets state.cloudPlan. */
+  function isPro() { return licenceLive(state.license) || state.cloudPlan === 'pro'; }
+  function syncPlan() { state.plan = isPro() ? 'pro' : 'free'; }
 
   function $(id) { return document.getElementById(id); }
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
@@ -911,11 +975,12 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   /* ---------------------------------------------------------
      State + localStorage
      --------------------------------------------------------- */
-  function seedState(plan) {
+  function seedState(plan, license) {
     var now = Date.now();
     return {
       version: 1,
       plan: plan === 'pro' ? 'pro' : 'free',
+      license: license || null,
       site: { id: 'site_nightowl', name: 'Nightowl Analytics', slug: 'nightowl-analytics', color: '#E2964A', slugCustom: false },
       widget: { type: 'drawer', position: 'bottom-right', mode: 'static' },
       subscribers: [],
@@ -946,9 +1011,21 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
     var widget = (s.widget && typeof s.widget === 'object') ? s.widget : {};
     var name = typeof site.name === 'string' && site.name.trim() ? site.name.trim().slice(0, 60) : 'My Product';
     var color = /^#[0-9a-fA-F]{6}$/.test(site.color || '') ? site.color.toUpperCase() : '#E2964A';
+    /* A licence only counts when it still checks out. A file or a state that says
+       "pro" without one behind it loads as the Free plan. */
+    var lic = (s.license && typeof s.license === 'object' && typeof s.license.key === 'string') ? {
+      key: s.license.key.toUpperCase(),
+      kind: 'pro',
+      verified: s.license.verified === 'server' ? 'server' : 'checksum',
+      expiresAt: typeof s.license.expiresAt === 'string' ? s.license.expiresAt : '',
+      checkedAt: typeof s.license.checkedAt === 'string' ? s.license.checkedAt : ''
+    } : null;
+    if (lic && !licenceLive(lic)) lic = null;
     var out = {
       version: 1,
-      plan: s.plan === 'pro' ? 'pro' : 'free',
+      plan: (lic || s.cloudPlan === 'pro') ? 'pro' : 'free',
+      license: lic,
+      cloudPlan: s.cloudPlan === 'pro' ? 'pro' : 'free',
       site: {
         id: typeof site.id === 'string' && site.id ? site.id.slice(0, 60) : uid('site'),
         name: name,
@@ -1031,6 +1108,7 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
           var first = data.sites[0];
           var normalized = normalizeState({
             plan: data.plan === 'pro' ? 'pro' : 'free',
+            cloudPlan: data.plan === 'pro' ? 'pro' : 'free',
             site: first,
             posts: first.posts || [],
             widget: first.widget || {}
@@ -1123,9 +1201,10 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   }
 
   function renderPlanUI() {
-    var pro = state.plan === 'pro';
-    $('planChip').innerHTML = 'Plan preview: <b>' + (pro ? 'Pro' : 'Free') + '</b> · switch to ' + (pro ? 'Free' : 'Pro');
-    $('previewPlanBadge').textContent = pro ? 'Pro preview' : 'Free preview';
+    var pro = isPro();
+    state.plan = pro ? 'pro' : 'free';
+    $('planChip').innerHTML = pro ? 'Licence: <b>Pro</b> · manage' : 'Licence: <b>Free</b> · enter a key';
+    $('previewPlanBadge').textContent = pro ? 'Pro plan' : 'Free plan';
     $('pubPlanTag').textContent = pro ? 'Pro plan' : 'Free plan';
     $('quotaLine').textContent = pro ? state.posts.length + ' posts · unlimited' : state.posts.length + ' of ' + MAX_FREE_POSTS + ' posts';
     $('pubBadge').hidden = pro;
@@ -1386,8 +1465,8 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
       $('postTitle').focus();
       return;
     }
-    if (scheduled && state.plan !== 'pro') {
-      toast('Scheduled publishing is a Pro feature — switch the plan preview to Pro to try it.');
+    if (scheduled && !isPro()) {
+      toast('Scheduled publishing is a Pro feature — enter a Pro licence key to turn it on.');
       return;
     }
 
@@ -1409,8 +1488,8 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
       return;
     }
 
-    if (state.plan === 'free' && state.posts.length >= MAX_FREE_POSTS) {
-      toast('Free plan holds up to 10 posts — switch the plan preview to Pro for unlimited posts.');
+    if (!isPro() && state.posts.length >= MAX_FREE_POSTS) {
+      toast('Free plan holds up to 10 posts — a Pro licence lifts the cap.');
       return;
     }
 
@@ -1437,13 +1516,72 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
     toast('Post deleted.');
   }
 
-  function togglePlan() {
-    state.plan = state.plan === 'pro' ? 'free' : 'pro';
+  function openLicence() {
+    var lic = state.license;
+    $('licBox').value = lic ? lic.key : '';
+    document.getElementById('licMsg').textContent = lic
+      ? 'This browser holds ' + lic.key + ' · ' + (lic.verified === 'server' ? 'checked with the seller on this page' : 'checked here against its checksum') +
+        (lic.expiresAt ? ' · runs to ' + fmtDate(String(lic.expiresAt).slice(0, 10)) : '') + '.'
+      : (LICENSE_VERIFY_URL
+        ? 'The key is checked with the seller before anything turns on. Nothing else is sent.'
+        : 'This build has no server: the key is checked here against its own checksum. That keeps out a typo or a made-up string, not somebody who reads the source. Where the page is connected to the seller\'s licence server, the key is checked there instead.');
+    $('licOff').hidden = !lic;
+    var d = $('licDlg');
+    if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); } else { d.setAttribute('open', ''); }
+    try { $('licBox').focus(); } catch (e) {}
+  }
+  function closeLicence() {
+    var d = $('licDlg');
+    if (d.open) d.close(); else d.removeAttribute('open');
+  }
+  function activateLicence(key, verified, serverExpiry) {
+    var exp = serverExpiry || new Date(Date.now() + LIC_DAYS * 864e5).toISOString();
+    state.license = { key: String(key).toUpperCase(), kind: 'pro', verified: verified === 'server' ? 'server' : 'checksum', expiresAt: exp, checkedAt: new Date().toISOString() };
+    licClear();
+    syncPlan();
+    closeLicence();
     save();
     renderAll();
-    toast(state.plan === 'pro'
-      ? 'Previewing Pro — watermark off, unlimited posts, scheduling on.'
-      : 'Previewing Free — 1 site, 10 posts, “Powered by ShipNote” badge.');
+    toast('Licence accepted — Pro is on in this browser.');
+  }
+  function dropLicence() {
+    state.license = null;
+    licClear();
+    syncPlan();
+    closeLicence();
+    save();
+    renderAll();
+    toast('Pro is off in this browser: the Free caps and the badge are back.');
+  }
+  function submitLicence(btn) {
+    if (licBlocked()) { toast('Too many wrong keys from this browser. Wait a minute, then try again.'); return; }
+    var key = ($('licBox').value || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    $('licBox').value = key;
+    var m = keyShape(key);
+    if (!m) { licFail(); toast('That is not the shape of a ShipNote key (SN-PRO-XXXX-XXXX).'); return; }
+    if (!keyChecksumOk(key)) { licFail(); toast('That key does not check out. One wrong character is enough — copy it again from the receipt.'); return; }
+    if (!LICENSE_VERIFY_URL) { activateLicence(key, 'checksum'); return; }
+    var msg = $('licMsg');
+    if (btn) btn.disabled = true;
+    if (msg) msg.textContent = 'Checking with the seller…';
+    fetch(LICENSE_VERIFY_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: key }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j || {} }; }, function () { return { ok: false, body: {} }; }); })
+      .then(function (res) {
+        if (btn) btn.disabled = false;
+        var b = res.body || {};
+        if (res.ok && b.valid) {
+          activateLicence(key, 'server', b.expiresAt);
+        } else {
+          licFail();
+          if (msg) msg.textContent = b.message || 'The seller has no record of that key. Nothing was turned on.';
+          toast('The licence server did not accept that key.');
+        }
+      })
+      .catch(function () {
+        if (btn) btn.disabled = false;
+        if (msg) msg.textContent = 'Could not reach the licence server, so nothing was turned on. Try again when you are online, or write to bridgeco31@gmail.com.';
+        toast('Licence server unreachable — nothing changed.');
+      });
   }
 
   /* ---------------------------------------------------------
@@ -1527,7 +1665,10 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
         $('fileImport').value = '';
         return;
       }
+      normalized.license = state.license;
+      normalized.cloudPlan = state.cloudPlan;
       state = normalized;
+      syncPlan();
       resetEditor();
       renderWorkspaceInputs();
       save();
@@ -1575,15 +1716,22 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
       tab.addEventListener('click', function () { switchTab(tab.getAttribute('data-tab')); });
     });
 
-    /* plan preview + toolbar */
-    $('planChip').addEventListener('click', togglePlan);
+    /* licence, not a plan toggle: only a key gets Pro now */
+    $('planChip').addEventListener('click', openLicence);
+    $('licClose').addEventListener('click', closeLicence);
+    $('licOn').addEventListener('click', function () { submitLicence(this); });
+    $('licOff').addEventListener('click', dropLicence);
+    $('licBox').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); submitLicence($('licOn')); }
+    });
+    $('licDlg').addEventListener('click', function (e) { if (e.target === $('licDlg')) closeLicence(); });
     $('btnExport').addEventListener('click', exportJson);
     $('btnImport').addEventListener('click', function () { $('fileImport').click(); });
     $('fileImport').addEventListener('change', function (e) {
       handleImportFile(e.target.files && e.target.files[0]);
     });
     $('btnReset').addEventListener('click', function () {
-      state = seedState(state.plan);
+      state = seedState(state.plan, state.license);
       resetEditor();
       renderWorkspaceInputs();
       save();
@@ -1784,10 +1932,26 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
      Boot
      --------------------------------------------------------- */
   bind();
+  syncPlan();
   renderWorkspaceInputs();
   resetEditor();
   renderAll();
   cloudBoot();
+
+  /* Reading and testing the key rule without the dialog, and pointing the app at a
+     licence endpoint. The rule is public (it ships in this file); this exposes no
+     secret, only what qa/mint_test_key.py already documents. */
+  window.SNApp = {
+    state: function () { return state; },
+    version: '1.0',
+    licence: {
+      sig: keySig,
+      valid: keyChecksumOk,
+      shape: function (k) { return !!keyShape(k); },
+      setVerifyUrl: function (u) { LICENSE_VERIFY_URL = String(u || ''); },
+      verifyUrl: function () { return LICENSE_VERIFY_URL; }
+    }
+  };
 })();
 </script>
 </body>
