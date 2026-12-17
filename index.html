@@ -1919,8 +1919,12 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
         var key = btn.getAttribute('data-checkout');
         var url = POLAR_CHECKOUT[key];
         if (url) {
-          var w = window.open(url, '_blank', 'noopener');
-          if (!w) window.location.href = url;
+          /* 'noopener' makes window.open return null even when the tab opens, so the
+             fallback cannot hang off its return value: point the new tab at nothing
+             the page can reach, and use the same-tab jump only when it really is null. */
+          var w = window.open(url, '_blank');
+          if (w) { try { w.opener = null; } catch (e) {} }
+          else { window.location.href = url; }
           return;
         }
         $('dlgMail').hidden = false;
