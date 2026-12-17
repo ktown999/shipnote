@@ -742,6 +742,7 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
     <p class="note" id="dlgNote"></p>
     <div class="row">
       <a class="btn primary" id="dlgMail" href="mailto:bridgeco31@gmail.com">Email to reserve</a>
+      <button class="btn primary" type="button" id="dlgLic" hidden>Enter my licence key</button>
       <button class="btn ghost" type="button" id="dlgClose">Close</button>
     </div>
   </div>
@@ -1902,28 +1903,58 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
 
     /* checkout dialog */
     var POLAR_CHECKOUT = {
-      pro_monthly: 'https://buy.polar.sh/polar_cl_XDOGADL0ks2sI5Ieykd00aLPw8OTt0Zt6L62Z1lYqRc' /* paste the Polar subscription checkout link for ShipNote Pro — $9/month here */
+      pro_monthly: 'https://buy.polar.sh/polar_cl_XDOGADL0ks2sI5Ieykd00aLPw8OTt0Zt6L62Z1lYqRc'
     };
+    /* What goes in Polar's Success URL field for ShipNote Pro:
+         https://ktown999.github.io/shipnote/?checkout_id={CHECKOUT_ID} */
+    var CHECKOUT_SUCCESS = 'https://ktown999.github.io/shipnote/?checkout_id={CHECKOUT_ID}';
     var dlg = $('checkoutDlg');
     var plan = {
       name: 'ShipNote Pro',
       price: '$9 / month',
-      note: 'Up to 3 sites, no watermark, custom domain, unlimited posts, subscriber email digest, scheduled publishing, and the monthly release recap reminder. 7-day money-back guarantee, no reason asked. Checkout is handled by Polar as merchant of record. The Polar checkout link for this plan is not connected in this build yet — reserve it by email and we will send a secure payment link.'
+      note: 'Up to 3 sites, no watermark, custom domain, unlimited posts, subscriber email digest, scheduled publishing, and the monthly release recap reminder. 7-day money-back guarantee, no reason asked. Checkout is handled by Polar as merchant of record.'
     };
     document.querySelectorAll('[data-checkout]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var key = btn.getAttribute('data-checkout');
         var url = POLAR_CHECKOUT[key];
-        if (url) { window.location.href = url; return; }
+        if (url) {
+          var w = window.open(url, '_blank', 'noopener');
+          if (!w) window.location.href = url;
+          return;
+        }
+        $('dlgMail').hidden = false;
+        $('dlgLic').hidden = true;
         $('dlgTitle').textContent = plan.name;
         $('dlgPrice').innerHTML = '<b>' + plan.price + '</b> · 7-day money-back guarantee, no reason asked.';
-        $('dlgNote').textContent = plan.note;
+        $('dlgNote').textContent = plan.note + ' The Polar link for this plan is not in this build — reserve it by email and a secure payment link comes back.';
         $('dlgMail').href = 'mailto:bridgeco31@gmail.com?subject=' + encodeURIComponent('ShipNote — reserve ShipNote Pro ($9/mo)') +
           '&body=' + encodeURIComponent('Hi COREBRIDGE,\n\nI would like to reserve ShipNote Pro ($9/month, flat).\n\nPlease send the secure Polar checkout link.\n\nThanks,');
         if (typeof dlg.showModal === 'function') dlg.showModal();
         else dlg.setAttribute('open', '');
       });
     });
+    /* Polar sends a buyer back here with ?checkout_id=... on the address, because
+       that is what the Success URL in the Polar dashboard is set to. The id is not
+       proof of payment and this page does not treat it as one: the key arrives by
+       email and is what turns Pro on. The id is taken out of the address bar. */
+    var returned = (location.search.match(/[?&]checkout_id=([^&#]*)/) || [])[1];
+    if (returned !== undefined) {
+      try {
+        var rest = location.search.replace(/^\?/, '').split('&').filter(function (p) { return p && p.split('=')[0] !== 'checkout_id'; });
+        history.replaceState(null, '', location.pathname + (rest.length ? '?' + rest.join('&') : '') + location.hash);
+      } catch (e) {}
+      $('dlgMail').hidden = true;
+      $('dlgLic').hidden = false;
+      $('dlgTitle').textContent = 'Thank you — the checkout is done';
+      $('dlgPrice').innerHTML = '<b>' + plan.price + '</b> · 7-day money-back guarantee, no reason asked.';
+      $('dlgNote').textContent = 'Polar has sent you back from checkout. The receipt and your licence key go to the email address you paid with, usually within a minute or two. Paste the key and Pro is on in this browser — no account, nothing else to set up. Opening this page again charges nothing.';
+      if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+      $('dlgLic').addEventListener('click', function () {
+        if (dlg.open) dlg.close();
+        openLicence();
+      });
+    }
     $('dlgClose').addEventListener('click', function () { if (dlg.open) dlg.close(); });
     dlg.addEventListener('click', function (e) { if (e.target === dlg && dlg.open) dlg.close(); });
   }
