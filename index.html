@@ -321,6 +321,8 @@ footer{border-top:1px solid var(--line);padding:34px 0 60px;color:var(--soft);fo
 footer .row{display:flex;gap:18px 28px;flex-wrap:wrap;justify-content:space-between;align-items:flex-start}
 footer .fbrand{display:flex;flex-direction:column;gap:8px}
 footer .legal{max-width:640px;line-height:1.6}
+footer .tools h4{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+footer .tools ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:5px 22px;min-width:220px}
 footer a{text-decoration:none}
 footer a:hover{text-decoration:underline}
 dialog{border:none;border-radius:16px;padding:0;max-width:min(480px,calc(100vw - 32px));width:100%;box-shadow:0 30px 80px -20px rgba(16,17,20,.5);background:#fff;color:var(--ink)}
@@ -620,13 +622,18 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
 <main id="top">
 <div class="wrap hero">
   <div class="eyebrow">Changelog &amp; release widget · for indie SaaS</div>
-  <h1>No MAU tax.<br><em>Flat $9/mo</em> changelog &amp; release widget for indie SaaS.</h1>
-  <p class="lead">Write a release note once. ShipNote publishes it to a public changelog page and shows it inside your app as a badge, popup, or drawer — no matter how many users you have.</p>
+  <h1>Changelog &amp; release widget.<br><em>Flat $9/mo. No MAU tax.</em></h1>
+  <p class="lead">Write a release note once — it goes to your public changelog and an in-app badge, popup or drawer.</p>
   <div class="cta">
     <a class="btn primary" href="#builder">Build your changelog free</a>
     <button class="btn ghost" id="heroTryWidget" type="button">Try the widget live →</button>
   </div>
   <div class="under">Free forever: 1 site · 10 posts · 1,000 views/mo · no card required · 7-day money-back guarantee on Pro</div>
+  <div style="display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:14px;padding:10px 14px;border:1px solid var(--line);background:#FBFAF6;border-radius:10px;font-size:12.5px;color:var(--muted)">
+    <b style="color:var(--ink)">vs MAU-metered changelog tools:</b>
+    <span>Beamer from $49/mo</span><span>·</span><span>AnnounceKit $59/mo</span><span>·</span><span>Headway Pro $29/mo</span><span>·</span><b style="color:var(--ink)">ShipNote $9/mo flat</b>
+    <span style="flex-basis:100%;font-size:11px;color:var(--muted-2)">Vendor entry prices read 16 Dec 2026 — check them before relying on the comparison.</span>
+  </div>
 
   <div class="shot" aria-hidden="true">
     <div class="bar"><b></b><b></b><b></b><span>app.nightowl.io/dashboard</span></div>
@@ -960,6 +967,19 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
           <span class="cb-word">COREBRIDGE</span>
         </span>
         <div>Operated by COREBRIDGE · <a href="mailto:bridgeco31@gmail.com">bridgeco31@gmail.com</a></div>
+      </div>
+      <div class="tools">
+        <h4>Other COREBRIDGE tools</h4>
+        <ul>
+          <li><a href="https://ktown999.github.io/retainerlens/">RetainerLens</a></li>
+          <li><a href="https://ktown999.github.io/roundproof/">RoundProof</a></li>
+          <li><a href="https://ktown999.github.io/aireceipt/">AI Receipt</a></li>
+          <li><a href="https://ktown999.github.io/showclear/">ShowClear</a></li>
+          <li><a href="https://ktown999.github.io/closeproof/">CloseProof</a></li>
+          <li><a href="https://ktown999.github.io/brandkithub/">BrandKit Hub</a></li>
+          <li><a href="https://ktown999.github.io/tendergate/">TenderGate</a></li>
+          <li><a href="https://ktown999.github.io/licensecard/">LicenseCard</a></li>
+        </ul>
       </div>
       <div class="legal">
         ShipNote is a changelog and release-widget tool for software teams. Posts, dates and view counts are the figures you enter or that your widget records.<br>
